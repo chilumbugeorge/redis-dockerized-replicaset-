@@ -1,0 +1,85 @@
+name: redis-sentinel-lab
+
+x-redis-node: &redis-node
+  build: .
+  image: redis-sentinel-lab:latest
+  restart: unless-stopped
+  # Time for Redis to finish its final save on shutdown.
+  stop_grace_period: 30s
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - >-
+        REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli -p 6379 ping | grep -q PONG
+        && redis-cli -p 26379 ping | grep -q PONG
+    interval: 5s
+    timeout: 3s
+    retries: 5
+    start_period: 15s
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-redis-env: &redis-env
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-redispass}
+  MASTER_NAME: mymaster
+  INITIAL_PRIMARY_IP: 172.28.0.211
+
+services:
+  redis-lab-1:
+    <<: *redis-node
+    container_name: redis-lab-1
+    hostname: redis-lab-1
+    environment:
+      <<: *redis-env
+      NODE_IP: 172.28.0.211
+      SENTINEL_PEERS: 172.28.0.212 172.28.0.213
+    volumes:
+      - redis-lab-1-data:/data
+    networks:
+      redis-lab-net:
+        ipv4_address: 172.28.0.211
+
+  redis-lab-2:
+    <<: *redis-node
+    container_name: redis-lab-2
+    hostname: redis-lab-2
+    environment:
+      <<: *redis-env
+      NODE_IP: 172.28.0.212
+      SENTINEL_PEERS: 172.28.0.211 172.28.0.213
+    volumes:
+      - redis-lab-2-data:/data
+    networks:
+      redis-lab-net:
+        ipv4_address: 172.28.0.212
+
+  redis-lab-3:
+    <<: *redis-node
+    container_name: redis-lab-3
+    hostname: redis-lab-3
+    environment:
+      <<: *redis-env
+      NODE_IP: 172.28.0.213
+      SENTINEL_PEERS: 172.28.0.211 172.28.0.212
+    volumes:
+      - redis-lab-3-data:/data
+    networks:
+      redis-lab-net:
+        ipv4_address: 172.28.0.213
+
+networks:
+  redis-lab-net:
+    name: redis-lab-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+          gateway: 172.28.0.1
+
+volumes:
+  redis-lab-1-data:
+  redis-lab-2-data:
+  redis-lab-3-data:
